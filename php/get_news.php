@@ -3,7 +3,18 @@
 require_once 'config.php'; // veya config.php
 
 // 1. API bilgilerini ve sorgu parametrelerini tanımla
-$apiKey = "pub_db90c0b2fb864522b3f272cbff4ec12e";
+// Anahtar depoya girmemesi icin ayri ve .gitignore'daki secrets.php dosyasindan okunur.
+$gizliDosya = __DIR__ . '/secrets.php';
+$gizliAyarlar = is_file($gizliDosya) ? require $gizliDosya : [];
+$apiKey = trim((string)($gizliAyarlar['newsdata_api_key'] ?? ''));
+
+if ($apiKey === '') {
+	error_log('get_news.php: secrets.php bulunamadi veya API anahtari bos.');
+	header('Content-Type: application/json');
+	http_response_code(500);
+	echo json_encode(['results' => [], 'error' => 'Sunucu yapilandirma hatasi']);
+	exit;
+}
 $query = "galatasaray";
 $language = "tr";
 
@@ -15,40 +26,27 @@ curl_setopt_array($ch, [
 	CURLOPT_RETURNTRANSFER => true,
 	CURLOPT_FOLLOWLOCATION => true,
 	CURLOPT_TIMEOUT => 8,
-	CURLOPT_FAILONERROR => false, // handle HTTP errors manually
+	CURLOPT_FAILONERROR => false, // HTTP hatalari asagida elle ele alinir
+	// Sertifika dogrulamasi hicbir durumda kapatilmaz; kapatmak araya girme (MITM) saldirisina acik kapi birakir.
 	CURLOPT_SSL_VERIFYPEER => true,
 	CURLOPT_SSL_VERIFYHOST => 2,
+	// Yonlendirmelerde yalnizca HTTPS'e izin verilir; anahtar sifresiz baglantiya sizmaz.
+	CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+	CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
 ]);
 
 $response = curl_exec($ch);
 $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 $curlErr = curl_error($ch);
 
-// If curl has an SSL certificate problem (common on Windows dev), retry once
-// with relaxed verification so the dev site still works. Log the original error.
-if ($response === false && !empty($curlErr) && stripos($curlErr, 'SSL') !== false) {
-	error_log("get_news.php: SSL verification failed for upstream, retrying with relaxed verification. Error: $curlErr");
-	curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-	curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-	$response = curl_exec($ch);
-	$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-	$curlErr2 = curl_error($ch);
-	if ($response === false) {
-		// keep the most useful error message
-		$curlErr = $curlErr2 ?: $curlErr;
-	} else {
-		// success on retry: clear error
-		$curlErr = '';
-	}
-}
-
 curl_close($ch);
 
 header('Content-Type: application/json');
 if ($response === false || $httpCode >= 400) {
-	// Return a JSON error object (client will handle gracefully)
+	// Ayrinti yalnizca sunucu gunlugune yazilir; kullaniciya ic hata bilgisi verilmez.
+	error_log("get_news.php: Haber servisi hatasi. HTTP $httpCode, cURL: $curlErr");
 	http_response_code(502);
-	echo json_encode(['results' => [], 'error' => 'Upstream API hata', 'details' => $curlErr ?: "HTTP $httpCode"]);
+	echo json_encode(['results' => [], 'error' => 'Haber servisine ulasilamadi']);
 	exit;
 }
 
