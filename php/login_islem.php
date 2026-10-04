@@ -1,20 +1,30 @@
 <?php
 require_once 'config.php';
 
+// Sayfa dogrudan acilirsa (GET) giris formuna geri gonderilir.
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header("Location: ../login.php");
+    exit();
+}
+
 // 1. CSRF Token Doğrulaması
-if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+if (!isset($_POST['csrf_token']) || !is_string($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
     die("Güvenlik ihlali: Geçersiz Token.");
 }
 
-$kullanici = $_POST['kullanici'] ?? '';
-$sifre = $_POST['sifre'] ?? '';
+$kullanici = trim((string)($_POST['kullanici'] ?? ''));
+$sifre = (string)($_POST['sifre'] ?? '');
 
 // 2. Giriş Bilgilerini Doğrulama
 $dogru_mail = "b241210079@sakarya.edu.tr";
 $dogru_sifre = "b241210079";
 $display = "b241210079";
 
-if ($kullanici === $dogru_mail && $sifre === $dogru_sifre) {
+// hash_equals sabit surede karsilastirir; zamanlama farkindan bilgi sizmaz.
+if (hash_equals($dogru_mail, $kullanici) && hash_equals($dogru_sifre, $sifre)) {
+    // Oturum sabitleme (session fixation) saldirisini onlemek icin girisle birlikte yeni oturum kimligi uretilir.
+    session_regenerate_id(true);
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     $_SESSION['isLoggedIn'] = true;
     $_SESSION['userDisplay'] = $display;
     ?>
@@ -26,10 +36,6 @@ if ($kullanici === $dogru_mail && $sifre === $dogru_sifre) {
         <title>Hoş Geldiniz | FatEnTa</title>
         <link href="../lib/css/bootstrap.min.css" rel="stylesheet" />
         <link href="../lib/css/all.min.css" rel="stylesheet" />
-        <script>
-            localStorage.setItem('isLoggedIn', 'true');
-            localStorage.setItem('userDisplay', <?php echo json_encode($display); ?>);
-        </script>
     </head>
     <body class="bg-dark text-white d-flex align-items-center justify-content-center min-vh-100">
         <div class="card p-5 shadow-lg border-0 bg-secondary bg-opacity-10 text-white text-center" style="max-width: 500px; border-radius: 20px;">
