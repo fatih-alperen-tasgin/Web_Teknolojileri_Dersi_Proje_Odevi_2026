@@ -16,6 +16,7 @@ $cookieParams = [
     'secure' => false,          // HTTPS kullanıyorsanız true yapın
     'httponly' => true,         // JavaScript erişimini engeller
     'samesite' => 'Strict'      // CSRF Koruması için SameSite özelliği
+];
 
 session_set_cookie_params($cookieParams);
 
